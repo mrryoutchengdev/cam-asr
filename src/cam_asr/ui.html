@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cam ASR · Khmer Speech Recognition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #17191c; --muted: #626a75; --line: #e2e6ec;
+    --accent: #e11d48; --accent-soft: #ffe4e6; --accent-ink: #ffffff; --live: #dc2626; --pending: #8b93a0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --card: #171a21; --ink: #f0f2f5; --muted: #98a0ad; --line: #2a2f3a;
+      --accent: #fb7185; --accent-soft: #3b1520; --accent-ink: #14080b; --live: #f87171; --pending: #727a88;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 "Noto Sans Khmer", system-ui, -apple-system, sans-serif; }
+  main { max-width: 800px; margin: 0 auto; padding: 28px 16px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .badge { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
+           background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 14px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .subtitle { color: var(--muted); font-size: 13px; }
+  #model { color: var(--muted); font-size: 13px; }
+  .tabs { display: flex; gap: 4px; margin: 22px 0 0; border-bottom: 1px solid var(--line); }
+  .tab { border: 0; background: none; color: var(--muted); font: inherit; padding: 10px 14px;
+         cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab[aria-selected="true"] { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-top: 0;
+           border-radius: 0 0 12px 12px; padding: 20px; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 28px 16px; text-align: center;
+          color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { color: var(--ink); }
+  audio { width: 100%; margin-top: 14px; }
+  .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  button.main { border: 0; border-radius: 999px; padding: 12px 22px; font: inherit; font-weight: 600;
+                background: var(--accent); color: var(--accent-ink); cursor: pointer; min-height: 44px; }
+  button.main.rec { background: var(--live); color: #fff; }
+  button.main:disabled { opacity: .5; cursor: default; }
+  canvas { flex: 1; min-width: 160px; height: 44px; }
+  .status { color: var(--muted); font-size: 14px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--live);
+         margin-right: 6px; animation: pulse 1.1s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .out { margin-top: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .out h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted);
+            text-transform: uppercase; letter-spacing: .06em; display: flex; justify-content: space-between; align-items: center; }
+  #text { font-size: 21px; line-height: 1.9; min-height: 76px; word-break: break-word; }
+  #text .tail { color: var(--pending); }
+  #text:empty::before { content: "អត្ថបទនឹងបង្ហាញនៅទីនេះ (Transcript appears here)"; color: var(--pending); font-size: 16px; }
+  .meta { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px;
+          border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .meta b { color: var(--ink); font-weight: 600; }
+  .link { border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; padding: 0;
+          text-transform: none; letter-spacing: 0; font-weight: 600; }
+  ol#segs { margin: 14px 0 0; padding: 0; list-style: none; font-size: 15px; }
+  ol#segs li { display: flex; gap: 12px; padding: 5px 0; }
+  ol#segs time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13px; padding-top: 3px; }
+  #err { color: var(--live); margin-top: 12px; font-size: 14px; }
+  details.hot { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 20px; }
+  details.hot summary { cursor: pointer; font-weight: 600; font-size: 15px; list-style-position: inside; }
+  details.hot summary small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  details.hot p { color: var(--muted); font-size: 14px; margin: 10px 0 8px; }
+  details.hot textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid var(--line); border-radius: 8px;
+                         padding: 10px 12px; background: var(--bg); color: var(--ink); font: inherit; line-height: 1.7; }
+  details.hot textarea:focus-visible, details.hot select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  details.hot .row { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  details.hot select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px;
+                       background: var(--bg); color: var(--ink); }
+  #hot-note { font-size: 13px; }
+  .decode { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; color: var(--muted); }
+  .decode label { font-weight: 600; color: inherit; }
+  .decode select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); }
+  .decode select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  footer { margin-top: 24px; text-align: center; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--accent); text-decoration: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <span class="badge" aria-hidden="true">CA</span>
+      <div>
+        <h1>Cam ASR</h1>
+        <div class="subtitle">បំប្លែងសំឡេងខ្មែរទៅជាអត្ថបទ · Real-time Khmer ASR</div>
+      </div>
+    </div>
+    <span id="model"></span>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-upload" aria-selected="true">បញ្ចូលឯកសារ · Upload file</button>
+    <button class="tab" role="tab" id="tab-mic" aria-selected="false">មីក្រូហ្វូន · Microphone</button>
+  </div>
+
+  <section class="panel" id="panel-upload">
+    <div class="drop" id="drop" tabindex="0">
+      <strong>ទម្លាក់ឯកសារសំឡេងនៅទីនេះ (Drop audio here)</strong> ឬចុចដើម្បីជ្រើសរើស<br>
+      <small>wav, mp3, m4a, flac, ogg &mdash; anything this browser can play</small>
+    </div>
+    <input type="file" id="file" accept="audio/*,video/*" hidden>
+    <audio id="player" controls hidden></audio>
+  </section>
+
+  <section class="panel" id="panel-mic" hidden>
+    <div class="row">
+      <button class="main" id="micbtn">ចាប់ផ្តើមស្តាប់ · Start</button>
+      <canvas id="meter" width="600" height="88"></canvas>
+    </div>
+  </section>
+
+  <div class="decode">
+    <label for="method">Decoding</label>
+    <select id="method">
+      <option value="modified_beam_search">Beam search (ត្រឹមត្រូវជាង / more accurate)</option>
+      <option value="greedy_search">Greedy (លឿនជាង / faster)</option>
+    </select>
+    <small>Applies to the next file or recording.</small>
+  </div>
+
+  <details class="hot" id="hot-box" hidden>
+    <summary>Hotwords <small id="hot-count"></small></summary>
+    <p>Names and terms the model should lean towards, one per line. They apply to the next file or recording.</p>
+    <textarea id="hot" lang="km" spellcheck="false" placeholder="ភ្នំពេញ&#10;CamTube&#10;សៀមរាប"></textarea>
+    <div class="row">
+      <label for="hot-score">Strength</label>
+      <select id="hot-score">
+        <option value="3">Gentle</option>
+        <option value="6">Firm</option>
+        <option value="9">Strong (may add words nobody said)</option>
+      </select>
+      <button class="link" id="hot-clear" type="button">Clear</button>
+      <span id="hot-note" role="status"></span>
+    </div>
+  </details>
+
+  <div id="err" role="alert"></div>
+
+  <section class="out">
+    <h2><span id="state" class="status">រួចរាល់ · Ready</span><button class="link" id="copy">ចម្លង · Copy</button></h2>
+    <div id="text" lang="km"></div>
+    <ol id="segs"></ol>
+    <div class="meta">
+      <span>Audio <b id="m-dur">&ndash;</b></span>
+      <span>Speed <b id="m-rtf">&ndash;</b></span>
+      <span>Characters <b id="m-chars">&ndash;</b></span>
+    </div>
+  </section>
+
+  <footer>
+    <a href="https://github.com/mrryoutchengdev/cam-asr" target="_blank" rel="noreferrer">mrryoutchengdev/cam-asr</a>
+    &middot; Powered by <a href="https://huggingface.co/mrrtmob/kiri-asr-small" target="_blank" rel="noreferrer">mrrtmob/kiri-asr-small</a>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const RATE = 16000;
+let ws = null, busy = false;
+
+fetch("/info").then(r => r.json()).then(i => {
+  $("model").textContent = [i.model, i.precision].filter(Boolean).join(" · ");
+  let m = i.decoding_method || "greedy_search";
+  try { m = localStorage.getItem("cam-asr-method") || m; } catch (e) {}
+  $("method").value = m;
+  methodChanged();
+}).catch(() => {});
+function methodChanged() {
+  $("hot-box").hidden = $("method").value !== "modified_beam_search";
+}
+$("method").addEventListener("change", () => {
+  try { localStorage.setItem("cam-asr-method", $("method").value); } catch (e) {}
+  methodChanged();
+});
+
+// ---- hotwords ----------------------------------------------------------------
+function hotwords() { return $("hot").value.split("\n").map(s => s.trim()).filter(Boolean); }
+function hotChanged() {
+  const n = hotwords().length;
+  $("hot-count").textContent = n ? n + (n === 1 ? " word" : " words") : "none";
+  try { localStorage.setItem("cam-asr-hotwords", $("hot").value); localStorage.setItem("cam-asr-hot-score", $("hot-score").value); } catch (e) {}
+}
+try {
+  $("hot").value = localStorage.getItem("cam-asr-hotwords") || "";
+  $("hot-score").value = localStorage.getItem("cam-asr-hot-score") || "3";
+} catch (e) {}
+$("hot").addEventListener("input", hotChanged);
+$("hot-score").addEventListener("change", hotChanged);
+$("hot-clear").addEventListener("click", () => { $("hot").value = ""; $("hot-note").textContent = ""; hotChanged(); });
+hotChanged();
+
+function fmt(s) { const m = Math.floor(s / 60); return m + ":" + (s - m * 60).toFixed(1).padStart(4, "0"); }
+function setState(html) { $("state").innerHTML = html; }
+function fail(msg) { $("err").textContent = msg; setState("រួចរាល់ · Ready"); busy = false; }
+
+function show(msg) {
+  const done = msg.type === "final";
+  const segs = msg.segments || [];
+  const closed = segs.map(s => s.text).join(" ");
+  const tail = msg.text.slice(closed.length);
+  const t = $("text"); t.textContent = "";
+  t.append(closed);
+  if (tail) { const sp = document.createElement("span"); sp.textContent = tail; if (!done) sp.className = "tail"; t.append(sp); }
+  $("m-dur").textContent = fmt(msg.duration);
+  $("m-chars").textContent = msg.text.replace(/\s/g, "").length;
+  const ol = $("segs"); ol.textContent = "";
+  if (segs.length > 1) for (const s of segs) {
+    const li = document.createElement("li"), tm = document.createElement("time"), sp = document.createElement("span");
+    tm.textContent = fmt(s.start) + " – " + fmt(s.end); sp.textContent = s.text; li.append(tm, sp); ol.append(li);
+  }
+  if (done) {
+    $("m-rtf").textContent = msg.rtf ? (1 / msg.rtf).toFixed(0) + "× real time" : "–";
+    setState("រួចរាល់ · Done"); busy = false;
+  }
+}
+
+function connect(sampleRate) {
+  return new Promise((resolve, reject) => {
+    const s = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    s.binaryType = "arraybuffer";
+    s.onopen = () => {
+      const start = { type: "start", sample_rate: sampleRate, decoding_method: $("method").value };
+      if (!$("hot-box").hidden) { start.hotwords = hotwords(); start.hotwords_score = Number($("hot-score").value); }
+      $("hot-note").textContent = "";
+      s.send(JSON.stringify(start)); resolve(s);
+    };
+    s.onerror = () => reject(new Error("Cannot reach the server. Is `cam-asr ui` still running?"));
+    s.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.type === "error") { fail(m.message); s.close(); return; }
+      if (m.type === "hotwords") {
+        $("hot-note").textContent = m.skipped.length
+          ? "Using " + m.used + ". Skipped (characters the model cannot write): " + m.skipped.join(", ")
+          : "Using " + m.used + (m.used === 1 ? " hotword" : " hotwords");
+        return;
+      }
+      show(m); if (m.type === "final") s.close();
+    };
+  });
+}
+
+function reset() {
+  $("err").textContent = ""; $("text").textContent = ""; $("segs").textContent = "";
+  for (const k of ["m-dur", "m-rtf", "m-chars"]) $(k).textContent = "–";
+}
+
+/* ---------- upload ---------- */
+async function handleFile(file) {
+  if (!file || busy) return;
+  if (micOn) await stopMic();
+  busy = true; reset(); setState("កំពុងអានសំឡេង…");
+  $("player").src = URL.createObjectURL(file); $("player").hidden = false;
+  let pcm;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+    ctx.close();
+    const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * RATE), RATE);
+    const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+    pcm = (await off.startRendering()).getChannelData(0);
+  } catch (e) { return fail("This browser could not decode that file. Try wav or mp3."); }
+  try {
+    ws = await connect(RATE);
+    setState("កំពុងបំប្លែង…");
+    const step = RATE / 2;
+    for (let i = 0; i < pcm.length; i += step) {
+      ws.send(pcm.slice(i, i + step));
+      if (ws.bufferedAmount > 4e6) await new Promise(r => setTimeout(r, 30));
+    }
+    ws.send(JSON.stringify({ type: "stop" }));
+  } catch (e) { fail(e.message); }
+}
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } };
+$("file").onchange = e => { handleFile(e.target.files[0]); e.target.value = ""; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); handleFile(e.dataTransfer.files[0]); };
+
+/* ---------- microphone ---------- */
+let micOn = false, actx = null, media = null, node = null, srcNode = null, sink = null, level = 0, raf = 0, lastChunk = 0, quiet = 0, watch = 0;
+const WORKLET = `
+class Tap extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(Math.round(sampleRate / 10)); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0][0];
+    if (ch) for (let i = 0; i < ch.length; i++) {
+      this.buf[this.n++] = ch[i];
+      if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice()); this.n = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor("tap", Tap);`;
+
+function drawMeter() {
+  const c = $("meter"), g = c.getContext("2d"), w = c.width, h = c.height;
+  const img = g.getImageData(2, 0, w - 2, h); g.clearRect(0, 0, w, h); g.putImageData(img, 0, 0);
+  const db = 20 * Math.log10(level + 1e-6);
+  const bar = Math.max(2, Math.min(h, (db + 60) / 60 * h));
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent");
+  g.fillRect(w - 2, (h - bar) / 2, 2, bar);
+  raf = requestAnimationFrame(drawMeter);
+}
+
+async function startMic() {
+  if (busy) return;
+  reset(); $("micbtn").disabled = true;
+  try {
+    media = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+  } catch (e) { $("micbtn").disabled = false; return fail("Microphone access was refused. Allow it for this page and try again."); }
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { actx = new AC({ sampleRate: RATE }); } catch (e) { actx = new AC(); }
+    await actx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" })));
+    ws = await connect(actx.sampleRate);
+    node = new AudioWorkletNode(actx, "tap");
+    node.port.onmessage = e => {
+      const a = e.data; let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i];
+      level = Math.sqrt(s / a.length);
+      lastChunk = performance.now();
+      quiet = level < 0.003 ? quiet + 1 : 0;
+      if (ws && ws.readyState === 1) ws.send(a);
+    };
+    srcNode = actx.createMediaStreamSource(media);
+    sink = actx.createGain(); sink.gain.value = 0;
+    srcNode.connect(node); node.connect(sink); sink.connect(actx.destination);
+    if (actx.state !== "running") await actx.resume();
+    media.getAudioTracks()[0].onended = () => { $("err").textContent = "The microphone was disconnected."; stopMic(); };
+    lastChunk = performance.now(); quiet = 0;
+    watch = setInterval(() => {
+      if (!micOn) return;
+      if (actx.state !== "running") actx.resume();
+      const idle = performance.now() - lastChunk;
+      $("err").textContent = idle > 1500 ? "No audio is arriving from the microphone. Press Stop and start again."
+        : quiet > 40 ? "The microphone is sending silence. Check the input device and its level in System Settings → Sound."
+        : "";
+    }, 500);
+  } catch (e) { media.getTracks().forEach(t => t.stop()); $("micbtn").disabled = false; return fail(e.message); }
+  micOn = busy = true;
+  $("micbtn").disabled = false; $("micbtn").textContent = "ឈប់ · Stop"; $("micbtn").classList.add("rec");
+  setState('<span class="dot"></span>កំពុងស្តាប់ · Listening');
+  drawMeter();
+}
+
+async function stopMic() {
+  if (!micOn) return;
+  micOn = false; cancelAnimationFrame(raf); clearInterval(watch);
+  if (srcNode) srcNode.disconnect();
+  if (node) { node.port.onmessage = null; node.disconnect(); }
+  if (media) media.getTracks().forEach(t => t.stop());
+  if (actx) await actx.close();
+  $("micbtn").textContent = "ចាប់ផ្តើមស្តាប់ · Start"; $("micbtn").classList.remove("rec");
+  setState("កំពុងបញ្ចប់…");
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "stop" })); else busy = false;
+}
+$("micbtn").onclick = () => micOn ? stopMic() : startMic();
+
+/* ---------- tabs, copy ---------- */
+function tab(which) {
+  for (const k of ["upload", "mic"]) {
+    $("tab-" + k).setAttribute("aria-selected", k === which);
+    $("panel-" + k).hidden = k !== which;
+  }
+}
+$("tab-upload").onclick = () => tab("upload");
+$("tab-mic").onclick = () => tab("mic");
+$("copy").onclick = async () => {
+  await navigator.clipboard.writeText($("text").textContent);
+  $("copy").textContent = "បានចម្លង · Copied"; setTimeout(() => $("copy").textContent = "ចម្លង · Copy", 1200);
+};
+</script>
+</body>
+</html>

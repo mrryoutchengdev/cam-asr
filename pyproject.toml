@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cam-asr"
+version = "0.1.0"
+description = "Cam ASR: real-time Khmer speech recognition (Python library, CLI, and web UI)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+keywords = ["khmer", "cambodia", "asr", "speech-recognition", "streaming", "onnx", "cam-asr"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "License :: OSI Approved :: Apache Software License",
+]
+dependencies = [
+    "onnxruntime>=1.17",
+    "numpy>=1.22",
+    "soundfile>=0.12",
+    "huggingface_hub>=0.23",
+]
+
+[project.optional-dependencies]
+ui = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+dev = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/mrryoutchengdev/cam-asr"
+Repository = "https://github.com/mrryoutchengdev/cam-asr"
+Issues = "https://github.com/mrryoutchengdev/cam-asr/issues"
+
+[project.scripts]
+cam-asr = "cam_asr.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cam_asr"]
