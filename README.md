@@ -163,6 +163,10 @@ To also run end-to-end model tests:
 CAM_ASR_MODEL=path/to/model CAM_ASR_WAV=clip.wav pytest
 ```
 
+## Train your own model · បង្កើតម៉ូដែលថ្មី
+
+See [`training/README.md`](training/README.md) for the full streaming Zipformer transducer training, ONNX export, evaluation, and Hugging Face upload pipeline, or open [`training/CamASR_Train_Colab.ipynb`](training/CamASR_Train_Colab.ipynb) on Google Colab / Kaggle GPU.
+
 ## Credits & License
 
 - License: **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).

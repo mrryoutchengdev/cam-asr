@@ -25,6 +25,12 @@ dependencies = [
 
 [project.optional-dependencies]
 ui = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+train = [
+    "torch>=2.2",
+    "sentencepiece>=0.2",
+    "onnx>=1.16",
+    "datasets>=2.19",
+]
 dev = ["pytest>=7"]
 
 [project.urls]

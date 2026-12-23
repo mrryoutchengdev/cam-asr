@@ -24,6 +24,8 @@ htmlcov/
 *.pt
 *.npz
 models/
+data/
+exp/
 
 # Audio used for local testing
 *.wav

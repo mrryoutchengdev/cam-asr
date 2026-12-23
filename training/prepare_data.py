@@ -1,0 +1,328 @@
+"""Prepare unified Khmer ASR JSONL manifests for Cam ASR training.
+
+Supported sources:
+  1. openslr42  -- OpenSLR-42 Khmer speech corpus (downloads automatically or reads --local-dir)
+  2. fleurs     -- Google FLEURS Khmer (km_kh) via Hugging Face `datasets`
+  3. custom     -- Any CSV/TSV file with (audio_path, text) columns + optional --audio-root
+  4. manifest   -- Existing JSONL manifests (e.g., YouTube/subtitle-segmented clips)
+
+Output format (one JSON object per line):
+  {"audio_path": "/abs/or/rel/path.wav", "text": "...", "duration": 3.42, "source": "openslr42", "split": "train"}
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import random
+import tarfile
+import urllib.request
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Tuple
+
+import soundfile as sf
+
+from cam_asr.text import normalize_text
+
+OPENSLR42_URL = "https://www.openslr.org/resources/42/km_kh_male.zip"
+
+
+def audio_duration(path: Path) -> Optional[float]:
+    try:
+        info = sf.info(str(path))
+        return float(info.duration) if info.duration > 0 else None
+    except Exception:
+        return None
+
+
+def _keep_record(
+    audio_path: Path,
+    raw_text: str,
+    source: str,
+    min_dur: float,
+    max_dur: float,
+    split: Optional[str] = None,
+) -> Optional[Dict]:
+    if not audio_path.is_file():
+        return None
+    text = normalize_text(raw_text)
+    if not text:
+        return None
+    dur = audio_duration(audio_path)
+    if dur is None or dur < min_dur or dur > max_dur:
+        return None
+    rec = {
+        "audio_path": str(audio_path.resolve()),
+        "text": text,
+        "duration": round(dur, 4),
+        "source": source,
+    }
+    if split:
+        rec["split"] = split
+    return rec
+
+
+def prepare_custom(
+    table_path: Path,
+    audio_root: Optional[Path],
+    source_name: str,
+    min_dur: float,
+    max_dur: float,
+    audio_col: str = "audio_path",
+    text_col: str = "text",
+) -> List[Dict]:
+    """Read a CSV/TSV file with audio paths and Khmer transcripts."""
+    delimiter = "\t" if table_path.suffix.lower() in (".tsv", ".txt") else ","
+    records: List[Dict] = []
+    with open(table_path, encoding="utf-8-sig", newline="") as f:
+        sample = f.read(2048)
+        f.seek(0)
+        has_header = any(k in sample.splitlines()[0].lower() for k in ("audio", "path", "file", "text", "transcript"))
+        if has_header:
+            reader = csv.DictReader(f, delimiter=delimiter)
+            for row in reader:
+                ap = (row.get(audio_col) or row.get("path") or row.get("file") or row.get("audio") or "").strip()
+                tx = (row.get(text_col) or row.get("transcript") or row.get("sentence") or "").strip()
+                if not ap or not tx:
+                    continue
+                p = Path(ap)
+                if not p.is_absolute() and audio_root is not None:
+                    p = audio_root / p
+                elif not p.is_absolute():
+                    p = table_path.parent / p
+                rec = _keep_record(p, tx, source_name, min_dur, max_dur)
+                if rec:
+                    records.append(rec)
+        else:
+            reader = csv.reader(f, delimiter=delimiter)
+            for row in reader:
+                if len(row) < 2:
+                    continue
+                ap, tx = row[0].strip(), row[1].strip()
+                p = Path(ap)
+                if not p.is_absolute() and audio_root is not None:
+                    p = audio_root / p
+                elif not p.is_absolute():
+                    p = table_path.parent / p
+                rec = _keep_record(p, tx, source_name, min_dur, max_dur)
+                if rec:
+                    records.append(rec)
+    return records
+
+
+def prepare_manifest(
+    manifest_paths: Iterable[Path],
+    source_name: str,
+    min_dur: float,
+    max_dur: float,
+) -> List[Dict]:
+    """Ingest existing JSONL manifests (supports Cam ASR, Lhotse-lite, or YouTube clip manifests)."""
+    records: List[Dict] = []
+    for mp in manifest_paths:
+        with open(mp, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                item = json.loads(line)
+                ap = item.get("audio_path") or item.get("audio") or item.get("path")
+                tx = item.get("text") or item.get("transcript") or item.get("supervisions", [{}])[0].get("text")
+                if not ap or not tx:
+                    continue
+                p = Path(ap)
+                if not p.is_absolute():
+                    p = mp.parent / p
+                rec = _keep_record(p, tx, item.get("source") or source_name, min_dur, max_dur, split=item.get("split"))
+                if rec:
+                    records.append(rec)
+    return records
+
+
+def prepare_openslr42(
+    out_dir: Path,
+    local_dir: Optional[Path],
+    min_dur: float,
+    max_dur: float,
+) -> List[Dict]:
+    """Download/parse OpenSLR-42 Khmer corpus (`line_index.tsv` + `wavs/`)."""
+    import zipfile
+
+    if local_dir is None:
+        dl_dir = out_dir / "downloads" / "openslr42"
+        dl_dir.mkdir(parents=True, exist_ok=True)
+        zip_path = dl_dir / "km_kh_male.zip"
+        if not zip_path.is_file():
+            print(f"[openslr42] Downloading {OPENSLR42_URL} ...")
+            urllib.request.urlretrieve(OPENSLR42_URL, zip_path)
+        extract_dir = dl_dir / "extracted"
+        if not extract_dir.exists():
+            print(f"[openslr42] Extracting to {extract_dir} ...")
+            with zipfile.ZipFile(zip_path) as zf:
+                zf.extractall(extract_dir)
+        local_dir = extract_dir
+
+    # Locate line_index.tsv inside local_dir
+    index_files = sorted(local_dir.rglob("line_index.tsv"))
+    if not index_files:
+        raise FileNotFoundError(f"Could not find line_index.tsv under {local_dir}")
+
+    records: List[Dict] = []
+    for idx_file in index_files:
+        wav_dir = idx_file.parent / "wavs"
+        with open(idx_file, encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) < 2:
+                    continue
+                utt_id = parts[0].strip()
+                text = parts[-1].strip()
+                candidates = [
+                    wav_dir / f"{utt_id}.wav",
+                    idx_file.parent / f"{utt_id}.wav",
+                ]
+                audio_path = next((c for c in candidates if c.is_file()), None)
+                if audio_path is None:
+                    continue
+                rec = _keep_record(audio_path, text, "openslr42", min_dur, max_dur)
+                if rec:
+                    records.append(rec)
+    return records
+
+
+def prepare_fleurs(
+    out_dir: Path,
+    min_dur: float,
+    max_dur: float,
+    splits: Tuple[str, ...] = ("train", "validation", "test"),
+) -> List[Dict]:
+    """Download Google FLEURS Khmer (`km_kh`) and export WAVs + JSONL records."""
+    try:
+        from datasets import load_dataset
+    except ImportError as e:
+        raise ImportError("FLEURS requires Hugging Face datasets: pip install 'cam-asr[train]'") from e
+
+    wav_root = out_dir / "downloads" / "fleurs_km_kh"
+    records: List[Dict] = []
+    for split in splits:
+        print(f"[fleurs] Loading google/fleurs km_kh ({split}) ...")
+        ds = load_dataset("google/fleurs", "km_kh", split=split, trust_remote_code=True)
+        split_dir = wav_root / split
+        split_dir.mkdir(parents=True, exist_ok=True)
+        mapped_split = "dev" if split == "validation" else split
+        for i, row in enumerate(ds):
+            text = row.get("transcription") or row.get("raw_transcription") or ""
+            audio = row.get("audio")
+            if not audio:
+                continue
+            wav_path = split_dir / f"fleurs_{split}_{i:06d}.wav"
+            if not wav_path.is_file():
+                sf.write(str(wav_path), audio["array"], int(audio["sampling_rate"]))
+            rec = _keep_record(wav_path, text, "fleurs", min_dur, max_dur, split=mapped_split)
+            if rec:
+                records.append(rec)
+    return records
+
+
+def split_records(
+    records: List[Dict],
+    dev_ratio: float,
+    test_ratio: float,
+    seed: int = 42,
+) -> Tuple[List[Dict], List[Dict], List[Dict]]:
+    """Respect pre-assigned splits where present; deterministically split the rest."""
+    train, dev, test, unassigned = [], [], [], []
+    for r in records:
+        sp = r.get("split")
+        if sp == "train":
+            train.append(r)
+        elif sp in ("dev", "val", "validation"):
+            r["split"] = "dev"
+            dev.append(r)
+        elif sp == "test":
+            test.append(r)
+        else:
+            unassigned.append(r)
+
+    rng = random.Random(seed)
+    rng.shuffle(unassigned)
+    n = len(unassigned)
+    n_test = int(round(n * test_ratio))
+    n_dev = int(round(n * dev_ratio))
+    if n >= 3:
+        n_test = max(1, n_test) if test_ratio > 0 else 0
+        n_dev = max(1, n_dev) if dev_ratio > 0 else 0
+    for r in unassigned[:n_test]:
+        r["split"] = "test"
+        test.append(r)
+    for r in unassigned[n_test : n_test + n_dev]:
+        r["split"] = "dev"
+        dev.append(r)
+    for r in unassigned[n_test + n_dev :]:
+        r["split"] = "train"
+        train.append(r)
+    return train, dev, test
+
+
+def write_jsonl(path: Path, records: List[Dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Prepare unified Khmer ASR JSONL manifests for Cam ASR")
+    p.add_argument("--out-dir", type=Path, default=Path("data/manifests"), help="output directory for JSONL manifests")
+    p.add_argument("--openslr42", action="store_true", help="include OpenSLR-42 Khmer corpus")
+    p.add_argument("--openslr42-dir", type=Path, default=None, help="use an already extracted OpenSLR-42 directory")
+    p.add_argument("--fleurs", action="store_true", help="include Google FLEURS Khmer (km_kh)")
+    p.add_argument("--custom", type=Path, action="append", default=[], help="CSV/TSV file with audio_path,text columns")
+    p.add_argument("--audio-root", type=Path, default=None, help="base directory for relative paths in --custom")
+    p.add_argument("--manifest", type=Path, action="append", default=[], help="existing JSONL manifest(s) (e.g. YouTube clips)")
+    p.add_argument("--min-duration", type=float, default=0.5, help="minimum clip length in seconds")
+    p.add_argument("--max-duration", type=float, default=25.0, help="maximum clip length in seconds")
+    p.add_argument("--dev-ratio", type=float, default=0.05)
+    p.add_argument("--test-ratio", type=float, default=0.05)
+    p.add_argument("--seed", type=int, default=42)
+    args = p.parse_args(argv)
+
+    all_records: List[Dict] = []
+    if args.openslr42 or args.openslr42_dir:
+        recs = prepare_openslr42(args.out_dir, args.openslr42_dir, args.min_duration, args.max_duration)
+        print(f"[openslr42] kept {len(recs)} clips ({sum(r['duration'] for r in recs) / 3600:.2f} h)")
+        all_records.extend(recs)
+
+    if args.fleurs:
+        recs = prepare_fleurs(args.out_dir, args.min_duration, args.max_duration)
+        print(f"[fleurs] kept {len(recs)} clips ({sum(r['duration'] for r in recs) / 3600:.2f} h)")
+        all_records.extend(recs)
+
+    for cpath in args.custom:
+        recs = prepare_custom(cpath, args.audio_root, f"custom:{cpath.stem}", args.min_duration, args.max_duration)
+        print(f"[custom:{cpath.name}] kept {len(recs)} clips ({sum(r['duration'] for r in recs) / 3600:.2f} h)")
+        all_records.extend(recs)
+
+    if args.manifest:
+        recs = prepare_manifest(args.manifest, "manifest", args.min_duration, args.max_duration)
+        print(f"[manifest] kept {len(recs)} clips ({sum(r['duration'] for r in recs) / 3600:.2f} h)")
+        all_records.extend(recs)
+
+    if not all_records:
+        print("No records collected. Pass --openslr42, --fleurs, --custom, or --manifest.")
+        return 1
+
+    train, dev, test = split_records(all_records, args.dev_ratio, args.test_ratio, args.seed)
+    write_jsonl(args.out_dir / "train.jsonl", train)
+    write_jsonl(args.out_dir / "dev.jsonl", dev)
+    write_jsonl(args.out_dir / "test.jsonl", test)
+
+    total_h = sum(r["duration"] for r in all_records) / 3600
+    print(f"Done! Wrote manifests to {args.out_dir} (total {len(all_records)} clips, {total_h:.2f} h):")
+    print(f"  train: {len(train)} clips ({sum(r['duration'] for r in train) / 3600:.2f} h)")
+    print(f"  dev:   {len(dev)} clips ({sum(r['duration'] for r in dev) / 3600:.2f} h)")
+    print(f"  test:  {len(test)} clips ({sum(r['duration'] for r in test) / 3600:.2f} h)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
