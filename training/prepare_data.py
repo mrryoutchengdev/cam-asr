@@ -77,7 +77,10 @@ def prepare_custom(
     with open(table_path, encoding="utf-8-sig", newline="") as f:
         sample = f.read(2048)
         f.seek(0)
-        has_header = any(k in sample.splitlines()[0].lower() for k in ("audio", "path", "file", "text", "transcript"))
+        lines = sample.splitlines()
+        if not lines:
+            return []
+        has_header = any(k in lines[0].lower() for k in ("audio", "path", "file", "text", "transcript"))
         if has_header:
             reader = csv.DictReader(f, delimiter=delimiter)
             for row in reader:
@@ -126,7 +129,8 @@ def prepare_manifest(
                     continue
                 item = json.loads(line)
                 ap = item.get("audio_path") or item.get("audio") or item.get("path")
-                tx = item.get("text") or item.get("transcript") or item.get("supervisions", [{}])[0].get("text")
+                sups = item.get("supervisions") or []
+                tx = item.get("text") or item.get("transcript") or (sups[0].get("text") if sups else None)
                 if not ap or not tx:
                     continue
                 p = Path(ap)
@@ -195,31 +199,44 @@ def prepare_fleurs(
     max_dur: float,
     splits: Tuple[str, ...] = ("train", "validation", "test"),
 ) -> List[Dict]:
-    """Download Google FLEURS Khmer (`km_kh`) and export WAVs + JSONL records."""
-    try:
-        from datasets import load_dataset
-    except ImportError as e:
-        raise ImportError("FLEURS requires Hugging Face datasets: pip install 'cam-asr[train]'") from e
+    """Download Google FLEURS Khmer (`km_kh`) directly from Hugging Face Hub tarballs + TSVs.
 
+    Avoids deprecated `trust_remote_code=True` in newer `datasets` releases.
+    """
+    base = "https://huggingface.co/datasets/google/fleurs/resolve/main/data/km_kh"
     wav_root = out_dir / "downloads" / "fleurs_km_kh"
     records: List[Dict] = []
     for split in splits:
-        print(f"[fleurs] Loading google/fleurs km_kh ({split}) ...")
-        ds = load_dataset("google/fleurs", "km_kh", split=split, trust_remote_code=True)
-        split_dir = wav_root / split
+        hf_split = "dev" if split == "validation" else split
+        split_dir = wav_root / hf_split
         split_dir.mkdir(parents=True, exist_ok=True)
-        mapped_split = "dev" if split == "validation" else split
-        for i, row in enumerate(ds):
-            text = row.get("transcription") or row.get("raw_transcription") or ""
-            audio = row.get("audio")
-            if not audio:
-                continue
-            wav_path = split_dir / f"fleurs_{split}_{i:06d}.wav"
-            if not wav_path.is_file():
-                sf.write(str(wav_path), audio["array"], int(audio["sampling_rate"]))
-            rec = _keep_record(wav_path, text, "fleurs", min_dur, max_dur, split=mapped_split)
-            if rec:
-                records.append(rec)
+        tsv_path = wav_root / f"{hf_split}.tsv"
+        tar_path = wav_root / f"{hf_split}.tar.gz"
+        if not tsv_path.is_file():
+            print(f"[fleurs] Downloading {hf_split}.tsv ...")
+            urllib.request.urlretrieve(f"{base}/{hf_split}.tsv", tsv_path)
+        if not tar_path.is_file():
+            print(f"[fleurs] Downloading {hf_split}.tar.gz ...")
+            urllib.request.urlretrieve(f"{base}/audio/{hf_split}.tar.gz", tar_path)
+        if not any(split_dir.rglob("*.wav")):
+            print(f"[fleurs] Extracting {tar_path.name} ...")
+            with tarfile.open(tar_path, "r:gz") as tf:
+                tf.extractall(split_dir)
+
+        wav_map = {p.name: p for p in split_dir.rglob("*.wav")}
+        with open(tsv_path, encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) < 4:
+                    continue
+                wav_name = parts[1].strip()
+                text = parts[3].strip() or parts[2].strip()
+                wav_path = wav_map.get(wav_name)
+                if wav_path is None:
+                    continue
+                rec = _keep_record(wav_path, text, "fleurs", min_dur, max_dur, split=hf_split)
+                if rec:
+                    records.append(rec)
     return records
 
 

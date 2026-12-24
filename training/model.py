@@ -355,7 +355,6 @@ def rnnt_loss(
     log_probs = F.log_softmax(logits.float(), dim=-1)
     B = log_probs.size(0)
     losses: List[torch.Tensor] = []
-    neg_inf = log_probs.new_tensor(-1e9)
     for b in range(B):
         T = int(logit_lengths[b].item())
         U = int(target_lengths[b].item())

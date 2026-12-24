@@ -146,8 +146,11 @@ def find_model_files(model_dir: PathLike, precision: str = "fp32") -> ModelFiles
 
 def _to_mono_float32(samples) -> np.ndarray:
     a = np.asarray(samples)
-    if a.dtype.kind in "iu":                       # integer PCM -> [-1, 1]
+    if a.dtype.kind == "i":                        # signed integer PCM -> [-1, 1]
         a = a.astype(np.float32) / float(np.iinfo(a.dtype).max + 1)
+    elif a.dtype.kind == "u":                      # unsigned integer PCM -> [-1, 1]
+        mid = float(np.iinfo(a.dtype).max + 1) / 2.0
+        a = (a.astype(np.float32) - mid) / mid
     else:
         a = a.astype(np.float32, copy=False)
     if a.ndim == 2:                                # (frames, channels) -> mono

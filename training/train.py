@@ -27,7 +27,10 @@ from cam_asr.model.features import SAMPLE_RATE, fbank
 from cam_asr.model.resample import Resampler
 from cam_asr.text import cer
 
-from model import CamZipformerTransducer, ModelConfig, rnnt_loss
+if __package__:
+    from .model import CamZipformerTransducer, ModelConfig, rnnt_loss
+else:
+    from model import CamZipformerTransducer, ModelConfig, rnnt_loss
 
 
 class TextEncoder:
@@ -209,7 +212,8 @@ def main(argv=None) -> int:
         dev_loader = DataLoader(dev_ds, batch_size=args.batch_size, shuffle=False, collate_fn=collate_fn)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    total_steps = max(1, (len(train_loader) // max(1, args.grad_accum)) * args.epochs)
+    steps_per_epoch = max(1, math.ceil(len(train_loader) / max(1, args.grad_accum)))
+    total_steps = max(1, steps_per_epoch * args.epochs)
     warmup = min(args.warmup_steps, max(1, total_steps // 10))
 
     def lr_lambda(step: int) -> float:
@@ -229,8 +233,11 @@ def main(argv=None) -> int:
         ckpt = torch.load(args.resume, map_location=device, weights_only=False)
         model.load_state_dict(ckpt["model"])
         optimizer.load_state_dict(ckpt["optimizer"])
+        if "scheduler" in ckpt:
+            scheduler.load_state_dict(ckpt["scheduler"])
         start_epoch = int(ckpt.get("epoch", 0)) + 1
         best_loss = float(ckpt.get("best_loss", float("inf")))
+        best_cer = float(ckpt.get("best_cer", float("inf")))
         print(f"[train] resumed from {args.resume} at epoch {start_epoch}")
 
     (args.out_dir / "config.json").write_text(json.dumps(cfg.to_dict(), indent=2), encoding="utf-8")
@@ -274,24 +281,30 @@ def main(argv=None) -> int:
         elapsed = time.perf_counter() - t0
         msg = f"Epoch {epoch:03d}/{args.epochs}  loss={avg_loss:.4f}  lr={scheduler.get_last_lr()[0]:.2e}  ({elapsed:.1f}s)"
 
-        ckpt_payload = {
-            "epoch": epoch,
-            "config": cfg.to_dict(),
-            "model": model.state_dict(),
-            "optimizer": optimizer.state_dict(),
-            "loss": avg_loss,
-            "best_loss": min(best_loss, avg_loss),
-        }
-        torch.save(ckpt_payload, args.out_dir / "last.pt")
-
+        is_best = False
+        if avg_loss <= best_loss:
+            best_loss = avg_loss
+            if dev_loader is None:
+                is_best = True
         if dev_loader is not None:
             dev_cer = greedy_eval_cer(model, dev_loader, text_enc, device)
             msg += f"  dev_CER={dev_cer:.2f}%"
             if dev_cer <= best_cer:
                 best_cer = dev_cer
-                torch.save(ckpt_payload, args.out_dir / "best.pt")
-        elif avg_loss <= best_loss:
-            best_loss = avg_loss
+                is_best = True
+
+        ckpt_payload = {
+            "epoch": epoch,
+            "config": cfg.to_dict(),
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "scheduler": scheduler.state_dict(),
+            "loss": avg_loss,
+            "best_loss": best_loss,
+            "best_cer": best_cer,
+        }
+        torch.save(ckpt_payload, args.out_dir / "last.pt")
+        if is_best:
             torch.save(ckpt_payload, args.out_dir / "best.pt")
         print(msg)
 

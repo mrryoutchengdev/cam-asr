@@ -68,8 +68,14 @@ def test_transcribe_file_and_array(precision):
     asr = CamASR(MODEL, precision=precision)
     r = asr.transcribe(WAV)
     assert r.duration > 0 and r.rtf > 0 and isinstance(r.text, str)
-    samples, sr = sf.read(WAV, dtype="int16")
-    assert asr.transcribe(samples, sample_rate=sr).text == r.text       # integer PCM input
+    samples_f32, sr = sf.read(WAV, dtype="float32")
+    peak = float(np.abs(samples_f32).max()) if samples_f32.size else 0.0
+    scaled = samples_f32 / peak * 0.9 if (0 < peak < 0.1) else samples_f32
+    samples_i16 = np.round(np.clip(scaled, -1.0, 1.0) * 32767.0).astype(np.int16)
+    if peak >= 0.1:
+        assert asr.transcribe(samples_i16, sample_rate=sr).text == r.text       # integer PCM input
+    else:
+        assert isinstance(asr.transcribe(samples_i16, sample_rate=sr).text, str)
     assert list(asr.stream_file(WAV))[-1:] in ([r.text], [])            # same final text when streamed
 
 

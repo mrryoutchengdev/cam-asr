@@ -52,7 +52,14 @@ def create_app(asr, model_name: str = ""):
                 if msg["type"] == "websocket.disconnect":
                     break
                 if msg.get("text") is not None:
-                    cmd = json.loads(msg["text"])
+                    try:
+                        cmd = json.loads(msg["text"])
+                    except (ValueError, TypeError):
+                        await sock.send_text(json.dumps(dict(type="error", message="Invalid JSON command")))
+                        continue
+                    if not isinstance(cmd, dict):
+                        await sock.send_text(json.dumps(dict(type="error", message="Expected JSON object command")))
+                        continue
                     if cmd.get("type") == "start":
                         words = [str(w) for w in (cmd.get("hotwords") or []) if str(w).strip()][:500]
                         try:
@@ -76,7 +83,10 @@ def create_app(asr, model_name: str = ""):
                         await send("final", rtf=round(busy / stream.duration, 4) if stream.duration else 0.0)
                         stream = None
                 elif msg.get("bytes") and stream is not None:
-                    chunk = np.frombuffer(msg["bytes"], dtype="<f4")
+                    raw = msg["bytes"]
+                    if len(raw) < 4 or len(raw) % 4 != 0:
+                        continue
+                    chunk = np.frombuffer(raw, dtype="<f4")
                     t0 = time.perf_counter()
                     async with lock:
                         text = await asyncio.to_thread(stream.feed, chunk, rate)

@@ -15,12 +15,15 @@ import argparse
 import json
 import shutil
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 import torch
 import torch.nn as nn
 
-from model import CamZipformerTransducer, ModelConfig
+if __package__:
+    from .model import CamZipformerTransducer, ModelConfig
+else:
+    from model import CamZipformerTransducer, ModelConfig
 
 
 class StreamingEncoderExport(nn.Module):

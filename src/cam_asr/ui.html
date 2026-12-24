@@ -378,7 +378,16 @@ function tab(which) {
 $("tab-upload").onclick = () => tab("upload");
 $("tab-mic").onclick = () => tab("mic");
 $("copy").onclick = async () => {
-  await navigator.clipboard.writeText($("text").textContent);
+  const txt = $("text").textContent || "";
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } finally { ta.remove(); }
+  }
   $("copy").textContent = "បានចម្លង · Copied"; setTimeout(() => $("copy").textContent = "ចម្លង · Copy", 1200);
 };
 </script>
