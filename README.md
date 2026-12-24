@@ -5,6 +5,8 @@
 
 Cam ASR provides a clean Python library, CLI (`cam-asr`), and bilingual (Khmer/English) browser UI for streaming Khmer speech-to-text. By default it uses the community model [`mrrtmob/kiri-asr-small`](https://huggingface.co/mrrtmob/kiri-asr-small) from Hugging Face, adapted from [`mrrtmob/kiri-asr`](https://github.com/mrrtmob/kiri-asr) under Apache-2.0.
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mrryoutchengdev/cam-asr/blob/main/notebooks/CamASR_Demo_Colab.ipynb) *(Try on phone or desktop — upload audio or record mic)*
+
 ```python
 from cam_asr import CamASR
 
