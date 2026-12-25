@@ -1,9 +1,10 @@
 # Cam ASR
 
+**Automatic Speech Recognition (ASR) — ការស្គាល់សំឡេងដោយស្វ័យប្រវត្តិ / Speech-to-Text (STT)**  
 **កម្មវិធីបំប្លែងសំឡេងខ្មែរទៅជាអត្ថបទដោយផ្ទាល់ (Real-time) ដំណើរការលើ CPU និងអាចប្រើ Offline បាន។**  
 **Real-time Khmer speech recognition that runs on your own machine (CPU, offline-ready).**
 
-Cam ASR ផ្តល់ជូននូវ Python library, CLI (`cam-asr`), និង Web UI ២ ភាសា (ខ្មែរ/English) សម្រាប់បំប្លែងសំឡេងខ្មែរទៅជាអត្ថបទ (Speech → Text)។ តាមលំនាំដើម វាប្រើម៉ូដែល [`mrrtmob/kiri-asr-small`](https://huggingface.co/mrrtmob/kiri-asr-small) ពី Hugging Face ដែលកែសម្រួលពី [`mrrtmob/kiri-asr`](https://github.com/mrrtmob/kiri-asr) ក្រោមអាជ្ញាប័ណ្ណ Apache-2.0។
+Cam ASR ផ្តល់ជូននូវ Python library, CLI (`cam-asr`), និង Web UI ២ ភាសា (ខ្មែរ/English) សម្រាប់ការស្គាល់សំឡេងដោយស្វ័យប្រវត្តិ (ASR / Speech-to-Text - STT)។ តាមលំនាំដើម វាប្រើម៉ូដែល [`mrrtmob/kiri-asr-small`](https://huggingface.co/mrrtmob/kiri-asr-small) ពី Hugging Face ដែលកែសម្រួលពី [`mrrtmob/kiri-asr`](https://github.com/mrrtmob/kiri-asr) ក្រោមអាជ្ញាប័ណ្ណ Apache-2.0។
 
 Cam ASR provides a clean Python library, CLI (`cam-asr`), and bilingual (Khmer/English) browser UI for streaming Khmer speech-to-text. By default it uses the community model [`mrrtmob/kiri-asr-small`](https://huggingface.co/mrrtmob/kiri-asr-small) from Hugging Face, adapted from [`mrrtmob/kiri-asr`](https://github.com/mrrtmob/kiri-asr) under Apache-2.0.
 
