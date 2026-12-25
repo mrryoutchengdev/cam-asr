@@ -6,7 +6,7 @@
 
 Cam ASR ផ្តល់ជូននូវ Python library, CLI (`cam-asr`), និង Web UI ២ ភាសា (ខ្មែរ/English) សម្រាប់ការស្គាល់សំឡេងដោយស្វ័យប្រវត្តិ (ASR / Speech-to-Text - STT)។ តាមលំនាំដើម វាប្រើម៉ូដែល [`mrrtmob/kiri-asr-small`](https://huggingface.co/mrrtmob/kiri-asr-small) ពី Hugging Face ដែលកែសម្រួលពី [`mrrtmob/kiri-asr`](https://github.com/mrrtmob/kiri-asr) ក្រោមអាជ្ញាប័ណ្ណ Apache-2.0។
 
-Cam ASR provides a clean Python library, CLI (`cam-asr`), and bilingual (Khmer/English) browser UI for streaming Khmer speech-to-text. By default it uses the community model [`mrrtmob/kiri-asr-small`](https://huggingface.co/mrrtmob/kiri-asr-small) from Hugging Face, adapted from [`mrrtmob/kiri-asr`](https://github.com/mrrtmob/kiri-asr) under Apache-2.0.
+Cam ASR provides a clean Python library, CLI (`cam-asr`), and bilingual (Khmer/English) browser UI for streaming Khmer Automatic Speech Recognition (ASR / Speech-to-Text - STT). By default it uses the community model [`mrrtmob/kiri-asr-small`](https://huggingface.co/mrrtmob/kiri-asr-small) from Hugging Face, adapted from [`mrrtmob/kiri-asr`](https://github.com/mrrtmob/kiri-asr) under Apache-2.0.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mrryoutchengdev/cam-asr/blob/main/notebooks/CamASR_Demo_Colab.ipynb) *(សាកល្បងសំឡេង → អត្ថបទ លើទូរសព្ទ ឬកុំព្យូទ័រ · Try Speech → Text on phone or desktop)*
 
