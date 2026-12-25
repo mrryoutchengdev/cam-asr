@@ -63,15 +63,19 @@ def create_app(asr, model_name: str = ""):
                     if cmd.get("type") == "start":
                         words = [str(w) for w in (cmd.get("hotwords") or []) if str(w).strip()][:500]
                         try:
+                            score = float(cmd.get("hotwords_score") or 3.0)
+                            req_rate = int(cmd.get("sample_rate") or 16000)
+                            if req_rate <= 0:
+                                raise ValueError("sample_rate must be positive")
                             stream = asr.create_stream(hotwords=words if "hotwords" in cmd else None,
-                                                       hotwords_score=float(cmd.get("hotwords_score") or 3.0),
+                                                       hotwords_score=score,
                                                        decoding_method=cmd.get("decoding_method") or None)
-                        except ValueError as e:
+                        except (ValueError, TypeError) as e:
                             await sock.send_text(json.dumps(dict(type="error", message=str(e))))
                             stream = None
                             continue
                         busy, last, sent_at = 0.0, None, 0.0
-                        rate = int(cmd.get("sample_rate") or 16000)
+                        rate = req_rate
                         if words:
                             await sock.send_text(json.dumps(dict(type="hotwords", used=len(words) - len(stream.skipped_hotwords),
                                                                  skipped=stream.skipped_hotwords), ensure_ascii=False))

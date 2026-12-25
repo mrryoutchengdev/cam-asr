@@ -1,6 +1,7 @@
 """Command line: cam-asr transcribe file1.wav [file2.wav ...]   (--model DIR for a local model)"""
 import argparse
 import json
+import math
 import sys
 
 
@@ -91,7 +92,8 @@ def main(argv=None) -> int:
             status = 1
             continue
         if args.json:
-            out = dict(file=f, text=r.text, duration=round(r.duration, 3), rtf=round(r.rtf, 4),
+            rtf_val = round(r.rtf, 4) if math.isfinite(r.rtf) else 0.0
+            out = dict(file=f, text=r.text, duration=round(r.duration, 3), rtf=rtf_val,
                        segments=[dict(start=round(s.start, 2), end=round(s.end, 2), text=s.text)
                                  for s in r.segments])
             if args.words:
