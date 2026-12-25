@@ -148,7 +148,7 @@ class ContextGraph:
             self.num_phrases += 1
             node = self.root
             per_token = advance * float(score) / len(tokens)
-            for i, t in enumerate(tokens):
+            for t in tokens:
                 nxt = node.next.get(t)
                 if nxt is None:
                     nxt = node.next[t] = _Node()
